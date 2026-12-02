@@ -1,0 +1,801 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { Invoice, InvoiceLineItem, InvoiceStatus, Project } from '../../types';
+import { useApp } from '../../context/AppContext';
+import { invoiceService, calculateLineItemTotals, calculateInvoiceSummary } from '../../services/invoiceService';
+import { PAYMENT_TERMS_OPTIONS, UNIT_OPTIONS, TAX_RATE_OPTIONS, INDIAN_STATES } from '../../data/seedInvoices';
+import { formatINR } from './invoiceUtils';
+import { generateId } from '../../utils/idUtils';
+import { getLocalDateString } from '../../utils/dateUtils';
+import {
+  Search,
+  ChevronDown,
+  Plus,
+  Trash2,
+  AlertCircle,
+  ArrowLeft,
+  Check,
+  Building2,
+  FileText,
+  Layers,
+} from 'lucide-react';
+
+interface CreateInvoiceViewProps {
+  editingInvoice: Invoice | null;
+  onCancel: () => void;
+  onSaved: (invoice: Invoice) => void;
+}
+
+function addDaysToDate(dateStr: string, days: number): string {
+  const d = new Date(dateStr + 'T00:00:00');
+  if (Number.isNaN(d.getTime())) return dateStr;
+  d.setDate(d.getDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+function getDaysFromTerms(terms: string): number {
+  if (terms === 'Due on Receipt') return 0;
+  const match = terms.match(/\d+/);
+  return match ? parseInt(match[0], 10) : 15;
+}
+
+export const CreateInvoiceView: React.FC<CreateInvoiceViewProps> = ({
+  editingInvoice,
+  onCancel,
+  onSaved,
+}) => {
+  const { projects, services, invoiceSettings, createInvoice, updateInvoice } = useApp();
+
+  const isEditing = !!editingInvoice;
+  const activeServices = services.filter((s) => s.status === 'ACTIVE');
+
+  // Section A: Client Details
+  const [selectedProjectId, setSelectedProjectId] = useState('');
+  const [clientSearch, setClientSearch] = useState('');
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  const [clientName, setClientName] = useState('');
+  const [companyName, setCompanyName] = useState('');
+  const [billingAddress, setBillingAddress] = useState('');
+  const [gstin, setGstin] = useState('');
+  const [state, setState] = useState('');
+  const [contactNumber, setContactNumber] = useState('');
+  const [email, setEmail] = useState('');
+
+  // Section B: Invoice Information
+  const [invoiceNumber, setInvoiceNumber] = useState('');
+  const [invoiceDate, setInvoiceDate] = useState(getLocalDateString());
+  const [paymentTerms, setPaymentTerms] = useState(invoiceSettings.defaultPaymentTerms || 'Net 15');
+  const [dueDate, setDueDate] = useState(() =>
+    addDaysToDate(getLocalDateString(), getDaysFromTerms(invoiceSettings.defaultPaymentTerms || 'Net 15'))
+  );
+  const [referenceNumber, setReferenceNumber] = useState('');
+  const [placeOfSupply, setPlaceOfSupply] = useState(invoiceSettings.firmState || 'Maharashtra');
+
+  // Section C: Line Items
+  const createEmptyItem = (): InvoiceLineItem => ({
+    id: generateId('item'),
+    serviceId: '',
+    serviceName: '',
+    subServiceId: '',
+    subServiceName: '',
+    description: '',
+    quantity: 1,
+    unit: 'Service',
+    rate: 0,
+    discount: 0,
+    taxRate: invoiceSettings.defaultTaxRate ?? 18,
+    taxAmount: 0,
+    total: 0,
+  });
+
+  const [items, setItems] = useState<InvoiceLineItem[]>([createEmptyItem()]);
+  const [notes, setNotes] = useState(invoiceSettings.defaultNotes || '');
+  const [termsAndConditions, setTermsAndConditions] = useState(invoiceSettings.defaultTerms || '');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  // Close client dropdown on outside click
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
+
+  // Initialize form for Create vs Edit
+  useEffect(() => {
+    if (editingInvoice) {
+      setSelectedProjectId(editingInvoice.projectId);
+      setClientName(editingInvoice.clientName);
+      setCompanyName(editingInvoice.companyName);
+      setBillingAddress(editingInvoice.billingAddress || '');
+      setGstin(editingInvoice.gstin || '');
+      setState(editingInvoice.state || '');
+      setContactNumber(editingInvoice.contactNumber || '');
+      setEmail(editingInvoice.email || '');
+      setInvoiceNumber(editingInvoice.invoiceNumber);
+      setInvoiceDate(editingInvoice.invoiceDate);
+      setDueDate(editingInvoice.dueDate);
+      setReferenceNumber(editingInvoice.referenceNumber || '');
+      setPaymentTerms(editingInvoice.paymentTerms || invoiceSettings.defaultPaymentTerms);
+      setPlaceOfSupply(editingInvoice.placeOfSupply || invoiceSettings.firmState || '');
+      setItems(editingInvoice.items.length > 0 ? editingInvoice.items : [createEmptyItem()]);
+      setNotes(editingInvoice.notes || '');
+      setTermsAndConditions(editingInvoice.termsAndConditions || '');
+    } else {
+      const today = getLocalDateString();
+      const defTerms = invoiceSettings.defaultPaymentTerms || 'Net 15';
+      setSelectedProjectId('');
+      setClientName('');
+      setCompanyName('');
+      setBillingAddress('');
+      setGstin('');
+      setState('');
+      setContactNumber('');
+      setEmail('');
+      setInvoiceNumber(invoiceService.generateNextInvoiceNumber());
+      setInvoiceDate(today);
+      setPaymentTerms(defTerms);
+      setDueDate(addDaysToDate(today, getDaysFromTerms(defTerms)));
+      setReferenceNumber('');
+      setPlaceOfSupply(invoiceSettings.firmState || 'Maharashtra');
+      setItems([createEmptyItem()]);
+      setNotes(invoiceSettings.defaultNotes || '');
+      setTermsAndConditions(invoiceSettings.defaultTerms || '');
+    }
+    setError('');
+  }, [editingInvoice]);
+
+  const filteredProjects = projects.filter((p) => {
+    if (!clientSearch.trim()) return true;
+    const q = clientSearch.toLowerCase().trim();
+    return (
+      p.projectName.toLowerCase().includes(q) ||
+      p.clientName.toLowerCase().includes(q) ||
+      (p.companyName && p.companyName.toLowerCase().includes(q))
+    );
+  });
+
+  const handleSelectProject = (proj: Project) => {
+    setSelectedProjectId(proj.id);
+    setClientName(proj.projectName);
+    setCompanyName(proj.companyName || proj.projectName);
+    setBillingAddress(proj.billingAddress || '');
+    setGstin(proj.gstin || '');
+    setState(proj.state || '');
+    if (proj.state) setPlaceOfSupply(proj.state);
+    setContactNumber(proj.contactNumber || '');
+    setEmail(proj.email || '');
+    setDropdownOpen(false);
+    setClientSearch('');
+  };
+
+  const handleTermsChange = (newTerms: string) => {
+    setPaymentTerms(newTerms);
+    setDueDate(addDaysToDate(invoiceDate, getDaysFromTerms(newTerms)));
+  };
+
+  const handleInvoiceDateChange = (newDate: string) => {
+    setInvoiceDate(newDate);
+    setDueDate(addDaysToDate(newDate, getDaysFromTerms(paymentTerms)));
+  };
+
+  const updateItemField = (index: number, patch: Partial<InvoiceLineItem>) => {
+    setItems((prev) =>
+      prev.map((item, idx) => {
+        if (idx !== index) return item;
+        const merged = { ...item, ...patch };
+        const { taxAmount, total } = calculateLineItemTotals(merged);
+        return { ...merged, taxAmount, total };
+      })
+    );
+  };
+
+  const handleSelectMainService = (index: number, serviceId: string) => {
+    const srv = services.find((s) => s.id === serviceId);
+    updateItemField(index, {
+      serviceId,
+      serviceName: srv ? srv.name : '',
+      subServiceId: '',
+      subServiceName: '',
+      description: srv && !items[index].description ? srv.description : items[index].description,
+    });
+  };
+
+  const handleSelectSubService = (index: number, subServiceId: string) => {
+    const srv = services.find((s) => s.id === items[index].serviceId);
+    const sub = srv?.subServices.find((sb) => sb.id === subServiceId);
+    updateItemField(index, {
+      subServiceId,
+      subServiceName: sub ? sub.name : '',
+    });
+  };
+
+  const handleAddItem = () => {
+    setItems((prev) => [...prev, createEmptyItem()]);
+  };
+
+  const handleRemoveItem = (index: number) => {
+    if (items.length <= 1) return;
+    setItems((prev) => prev.filter((_, idx) => idx !== index));
+  };
+
+  const summary = calculateInvoiceSummary(items);
+
+  const handleSave = async (targetStatus: InvoiceStatus) => {
+    setError('');
+    if (!selectedProjectId || !clientName.trim()) {
+      setError('Please select a Client / Party in Section A.');
+      return;
+    }
+    if (!invoiceNumber.trim()) {
+      setError('Invoice number is required.');
+      return;
+    }
+    const validItems = items.filter((it) => it.serviceName.trim() || it.description.trim());
+    if (validItems.length === 0) {
+      setError('Please select a service or enter a description for at least one line item.');
+      return;
+    }
+
+    setSaving(true);
+    const payload = {
+      invoiceNumber: invoiceNumber.trim(),
+      projectId: selectedProjectId,
+      clientName: clientName.trim(),
+      companyName: companyName.trim() || clientName.trim(),
+      billingAddress,
+      gstin,
+      state,
+      contactNumber,
+      email,
+      invoiceDate,
+      dueDate,
+      referenceNumber,
+      paymentTerms,
+      placeOfSupply,
+      items: validItems,
+      status: targetStatus,
+      notes,
+      termsAndConditions,
+    };
+
+    const res =
+      isEditing && editingInvoice
+        ? await updateInvoice(editingInvoice.id, payload)
+        : await createInvoice(payload);
+
+    setSaving(false);
+    if (res.success && res.data) {
+      onSaved(res.data);
+    } else {
+      setError(res.message);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Top Action Bar */}
+      <div className="flex items-center justify-between">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span>Back</span>
+        </button>
+        <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+          {isEditing ? `Editing ${editingInvoice.invoiceNumber}` : 'New Tax Invoice'}
+        </div>
+      </div>
+
+      {error && (
+        <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {/* Section A: Client Details */}
+      <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-xs space-y-4">
+        <div className="flex items-center gap-2 pb-2.5 border-b border-slate-100">
+          <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+            <Building2 className="w-4 h-4" />
+          </div>
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">Section A: Client Details</h3>
+            <p className="text-[11px] text-slate-500">
+              Select an existing Party/Client to auto-populate billing details
+            </p>
+          </div>
+        </div>
+
+        {/* Searchable Party Selector */}
+        <div ref={dropdownRef} className="relative">
+          <label className="block text-xs font-bold text-slate-700 mb-1">
+            Select Party / Client <span className="text-rose-500">*</span>
+          </label>
+          <button
+            type="button"
+            onClick={() => setDropdownOpen((o) => !o)}
+            className="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-left text-xs flex items-center justify-between hover:border-blue-400 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 cursor-pointer"
+          >
+            <span className={clientName ? 'font-semibold text-slate-900' : 'text-slate-400'}>
+              {clientName ? `${clientName}` : 'Search and select an existing party/client...'}
+            </span>
+            <ChevronDown className="w-4 h-4 text-slate-400" />
+          </button>
+
+          {dropdownOpen && (
+            <div className="absolute z-30 mt-1.5 w-full bg-white rounded-xl border border-slate-200 shadow-xl overflow-hidden">
+              <div className="p-2 border-b border-slate-100 relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  autoFocus
+                  placeholder="Type party or group name..."
+                  value={clientSearch}
+                  onChange={(e) => setClientSearch(e.target.value)}
+                  className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 text-xs focus:outline-hidden focus:ring-2 focus:ring-blue-500/20"
+                />
+              </div>
+              <div className="max-h-56 overflow-y-auto divide-y divide-slate-50">
+                {filteredProjects.length === 0 ? (
+                  <div className="p-4 text-center text-xs text-slate-400">
+                    No matching parties found.
+                  </div>
+                ) : (
+                  filteredProjects.map((p) => {
+                    const isSelected = p.id === selectedProjectId;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => handleSelectProject(p)}
+                        className={`w-full px-3.5 py-2 text-left text-xs flex items-center justify-between hover:bg-blue-50/70 transition-colors cursor-pointer ${
+                          isSelected ? 'bg-blue-50 text-blue-700 font-semibold' : 'text-slate-800'
+                        }`}
+                      >
+                        <div>
+                          <div className="font-semibold">{p.projectName}</div>
+                          <div className="text-[11px] text-slate-500">Group: {p.clientName}</div>
+                        </div>
+                        {isSelected && <Check className="w-4 h-4 text-blue-600" />}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Auto-fetched & Editable Billing Fields */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">Client Name</label>
+            <input
+              type="text"
+              value={clientName}
+              onChange={(e) => setClientName(e.target.value)}
+              placeholder="Client name"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">Company Name</label>
+            <input
+              type="text"
+              value={companyName}
+              onChange={(e) => setCompanyName(e.target.value)}
+              placeholder="Company / Entity name"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">GSTIN</label>
+            <input
+              type="text"
+              value={gstin}
+              onChange={(e) => setGstin(e.target.value.toUpperCase())}
+              placeholder="e.g. 27AABCU9603R1ZM"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 text-xs uppercase"
+            />
+          </div>
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">State</label>
+            <select
+              value={state}
+              onChange={(e) => setState(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 text-xs cursor-pointer"
+            >
+              <option value="">Select state...</option>
+              {INDIAN_STATES.map((st) => (
+                <option key={st} value={st}>
+                  {st}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">Contact Number</label>
+            <input
+              type="text"
+              value={contactNumber}
+              onChange={(e) => setContactNumber(e.target.value)}
+              placeholder="Phone / Mobile"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">Email Address</label>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="client@company.com"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 text-xs"
+            />
+          </div>
+          <div className="sm:col-span-2 lg:col-span-3">
+            <label className="block font-bold text-slate-700 mb-1">Billing Address</label>
+            <input
+              type="text"
+              value={billingAddress}
+              onChange={(e) => setBillingAddress(e.target.value)}
+              placeholder="Street, City, PIN Code"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 text-xs"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Section B: Invoice Information */}
+      <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-xs space-y-4">
+        <div className="flex items-center gap-2 pb-2.5 border-b border-slate-100">
+          <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+            <FileText className="w-4 h-4" />
+          </div>
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">Section B: Invoice Information</h3>
+            <p className="text-[11px] text-slate-500">
+              Invoice numbering, dates, terms, and supply metadata
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">
+              Invoice Number <span className="text-rose-500">*</span>
+            </label>
+            <input
+              type="text"
+              required
+              value={invoiceNumber}
+              onChange={(e) => setInvoiceNumber(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 font-bold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">Invoice Date</label>
+            <input
+              type="date"
+              required
+              value={invoiceDate}
+              onChange={(e) => handleInvoiceDateChange(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">Due Date</label>
+            <input
+              type="date"
+              required
+              value={dueDate}
+              onChange={(e) => setDueDate(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">Reference Number</label>
+            <input
+              type="text"
+              value={referenceNumber}
+              onChange={(e) => setReferenceNumber(e.target.value)}
+              placeholder="PO / Engagement Ref"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">Payment Terms</label>
+            <select
+              value={paymentTerms}
+              onChange={(e) => handleTermsChange(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 text-xs cursor-pointer"
+            >
+              {PAYMENT_TERMS_OPTIONS.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">Place of Supply</label>
+            <select
+              value={placeOfSupply}
+              onChange={(e) => setPlaceOfSupply(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 text-xs cursor-pointer"
+            >
+              <option value="">Select place of supply...</option>
+              {INDIAN_STATES.map((st) => (
+                <option key={st} value={st}>
+                  {st}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {/* Section C: Services and Charges */}
+      <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-xs space-y-4">
+        <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+              <Layers className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">Section C: Services & Charges</h3>
+              <p className="text-[11px] text-slate-500">
+                Select services and sub-services from your Services catalog
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleAddItem}
+            className="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold text-xs transition-colors flex items-center gap-1 cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Item</span>
+          </button>
+        </div>
+
+        <div className="space-y-3">
+          {items.map((item, idx) => {
+            const matchedService = services.find((s) => s.id === item.serviceId);
+            const subOptions = matchedService?.subServices || [];
+
+            return (
+              <div
+                key={item.id}
+                className="p-3.5 rounded-xl bg-slate-50/70 border border-slate-200/80 space-y-3 text-xs"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-slate-700">Item #{idx + 1}</span>
+                  {items.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveItem(idx)}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:text-rose-700 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Remove Item</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Main Service</label>
+                    <select
+                      value={item.serviceId || ''}
+                      onChange={(e) => handleSelectMainService(idx, e.target.value)}
+                      className="w-full px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs cursor-pointer"
+                    >
+                      <option value="">Select service...</option>
+                      {activeServices.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Sub-service</label>
+                    <select
+                      value={item.subServiceId || ''}
+                      onChange={(e) => handleSelectSubService(idx, e.target.value)}
+                      disabled={subOptions.length === 0}
+                      className="w-full px-3 py-1.5 rounded-xl border border-slate-200 bg-white disabled:bg-slate-100 text-xs cursor-pointer"
+                    >
+                      <option value="">
+                        {subOptions.length > 0 ? 'Select sub-service...' : 'No sub-services'}
+                      </option>
+                      {subOptions.map((sub) => (
+                        <option key={sub.id} value={sub.id}>
+                          {sub.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Description</label>
+                    <input
+                      type="text"
+                      value={item.description}
+                      onChange={(e) => updateItemField(idx, { description: e.target.value })}
+                      placeholder="Line item description..."
+                      className="w-full px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 items-end">
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Qty</label>
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={item.quantity}
+                      onChange={(e) =>
+                        updateItemField(idx, { quantity: Math.max(0, Number(e.target.value)) })
+                      }
+                      className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Unit</label>
+                    <select
+                      value={item.unit}
+                      onChange={(e) => updateItemField(idx, { unit: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs cursor-pointer"
+                    >
+                      {UNIT_OPTIONS.map((u) => (
+                        <option key={u} value={u}>
+                          {u}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Rate (₹)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={item.rate}
+                      onChange={(e) =>
+                        updateItemField(idx, { rate: Math.max(0, Number(e.target.value)) })
+                      }
+                      className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Discount (₹)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={item.discount}
+                      onChange={(e) =>
+                        updateItemField(idx, { discount: Math.max(0, Number(e.target.value)) })
+                      }
+                      className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Tax %</label>
+                    <select
+                      value={item.taxRate}
+                      onChange={(e) => updateItemField(idx, { taxRate: Number(e.target.value) })}
+                      className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs cursor-pointer"
+                    >
+                      {TAX_RATE_OPTIONS.map((r) => (
+                        <option key={r} value={r}>
+                          {r}%
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Line Total</label>
+                    <div className="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 font-bold text-slate-900 text-right">
+                      {formatINR(item.total)}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Summary & Notes */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-4 border-t border-slate-100">
+          <div className="space-y-3 text-xs">
+            <div>
+              <label className="block font-bold text-slate-700 mb-1">Notes</label>
+              <textarea
+                rows={2}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Customer notes..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-slate-700 mb-1">Terms & Conditions</label>
+              <textarea
+                rows={2}
+                value={termsAndConditions}
+                onChange={(e) => setTermsAndConditions(e.target.value)}
+                placeholder="Payment terms and conditions..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 text-xs"
+              />
+            </div>
+          </div>
+
+          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2 text-xs h-fit">
+            <div className="flex justify-between text-slate-600">
+              <span>Subtotal</span>
+              <span className="font-semibold text-slate-900">{formatINR(summary.subtotal)}</span>
+            </div>
+            <div className="flex justify-between text-slate-600">
+              <span>Total Discount</span>
+              <span className="font-semibold text-slate-900">
+                -{formatINR(summary.totalDiscount)}
+              </span>
+            </div>
+            <div className="flex justify-between text-slate-600">
+              <span>Total Tax (GST)</span>
+              <span className="font-semibold text-slate-900">{formatINR(summary.totalTax)}</span>
+            </div>
+            <div className="pt-2 border-t border-slate-200 flex justify-between items-center text-sm">
+              <span className="font-bold text-slate-900">Grand Total</span>
+              <span className="font-extrabold text-blue-700">{formatINR(summary.totalAmount)}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Footer Buttons */}
+        <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-end gap-2.5 text-xs">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 font-semibold hover:bg-slate-50 cursor-pointer"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => handleSave('DRAFT')}
+            className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold cursor-pointer"
+          >
+            Save as Draft
+          </button>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => handleSave('SENT')}
+            className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-xs cursor-pointer"
+          >
+            {saving ? 'Saving...' : isEditing ? 'Update Invoice' : 'Save & Issue Invoice'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+

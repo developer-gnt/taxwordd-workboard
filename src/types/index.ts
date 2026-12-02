@@ -39,6 +39,12 @@ export interface Project {
   clientName: string;
   status: ProjectStatus;
   description?: string;
+  companyName?: string;
+  billingAddress?: string;
+  gstin?: string;
+  state?: string;
+  contactNumber?: string;
+  email?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -200,4 +206,132 @@ export interface SystemStats {
   totalNotifications: number;
   storageUsageBytes: number;
   lastBackupDate?: string;
+}
+
+export type ServiceStatus = 'ACTIVE' | 'INACTIVE';
+
+export interface SubService {
+  id: string;
+  name: string;
+}
+
+export interface Service {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  icon?: string;
+  subServices: SubService[];
+  status: ServiceStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type InvoiceStatus = 'DRAFT' | 'SENT' | 'PARTIAL' | 'PAID' | 'OVERDUE' | 'CANCELLED';
+
+export type PaymentStatus = 'UNPAID' | 'PARTIAL' | 'PAID';
+
+export type PaymentMethod = 'BANK_TRANSFER' | 'UPI' | 'CASH' | 'CHEQUE' | 'CARD' | 'OTHER';
+
+export type FollowUpStatus = 'PENDING' | 'COMPLETED' | 'CANCELLED';
+
+export interface InvoiceLineItem {
+  id: string;
+  serviceId?: string;
+  serviceName: string;
+  subServiceId?: string;
+  subServiceName?: string;
+  description: string;
+  quantity: number;
+  unit: string;
+  rate: number;
+  discount: number;
+  taxRate: number;
+  taxAmount: number;
+  total: number;
+}
+
+export interface Invoice {
+  id: string;
+  invoiceNumber: string;
+  projectId: string;
+  clientName: string;
+  companyName: string;
+  billingAddress?: string;
+  gstin?: string;
+  state?: string;
+  contactNumber?: string;
+  email?: string;
+  invoiceDate: string;
+  dueDate: string;
+  referenceNumber?: string;
+  paymentTerms?: string;
+  placeOfSupply?: string;
+  items: InvoiceLineItem[];
+  subtotal: number;
+  totalDiscount: number;
+  totalTax: number;
+  totalAmount: number;
+  paidAmount: number;
+  outstandingAmount: number;
+  status: InvoiceStatus;
+  paymentStatus: PaymentStatus;
+  notes?: string;
+  termsAndConditions?: string;
+  createdById?: string;
+  createdByName?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface InvoicePayment {
+  id: string;
+  paymentNumber: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  projectId: string;
+  clientName: string;
+  amount: number;
+  paymentDate: string;
+  paymentMethod: PaymentMethod;
+  referenceId?: string;
+  notes?: string;
+  recordedByName?: string;
+  createdAt: string;
+}
+
+export interface InvoiceFollowUp {
+  id: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  projectId: string;
+  clientName: string;
+  outstandingAmount: number;
+  followUpDate: string;
+  channel: 'CALL' | 'EMAIL' | 'WHATSAPP' | 'MEETING';
+  notes: string;
+  status: FollowUpStatus;
+  completedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface InvoiceSettings {
+  firmName: string;
+  firmTagline?: string;
+  firmAddress: string;
+  firmState: string;
+  firmGstin: string;
+  firmPhone: string;
+  firmEmail: string;
+  invoicePrefix: string;
+  nextSequenceNumber: number;
+  defaultPaymentTerms: string;
+  defaultTaxRate: number;
+  bankName?: string;
+  bankAccountNumber?: string;
+  bankIfsc?: string;
+  upiId?: string;
+  defaultNotes?: string;
+  defaultTerms?: string;
 }

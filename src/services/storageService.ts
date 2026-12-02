@@ -1,5 +1,7 @@
-import { User, Project, Team, Task, TaskActivity, Notification, SystemStats } from '../types';
+import { User, Project, Team, Service, Invoice, InvoicePayment, InvoiceFollowUp, InvoiceSettings, Task, TaskActivity, Notification, SystemStats } from '../types';
 import { SEED_USERS, SEED_PROJECTS, SEED_TEAMS, SEED_TASKS, SEED_ACTIVITIES, SEED_NOTIFICATIONS } from '../data/seedData';
+import { SEED_SERVICES } from '../data/seedServices';
+import { DEFAULT_INVOICE_SETTINGS } from '../data/seedInvoices';
 import { supabaseDb } from './supabaseDb';
 import { isSupabaseConfigured } from './supabaseClient';
 
@@ -13,6 +15,11 @@ export const STORAGE_KEYS = {
   SESSION: 'taxworldd_session',
   SETTINGS: 'taxworldd_settings',
   TEAMS: 'taxworldd_teams',
+  SERVICES: 'taxworldd_services',
+  INVOICES: 'taxworldd_invoices',
+  INVOICE_PAYMENTS: 'taxworldd_invoice_payments',
+  INVOICE_FOLLOWUPS: 'taxworldd_invoice_followups',
+  INVOICE_SETTINGS: 'taxworldd_invoice_settings',
   INITIALIZED: 'taxworldd_parties_groups_v5',
 };
 
@@ -293,6 +300,126 @@ class StorageService {
     const teams = this.getTeams().filter((t) => t.id !== teamId);
     this.setItem(STORAGE_KEYS.TEAMS, teams);
     return deleted;
+  }
+
+  // ==================== SERVICES ====================
+  public getServices(): Service[] {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.SERVICES);
+      if (raw === null) {
+        this.setItem(STORAGE_KEYS.SERVICES, SEED_SERVICES);
+        return SEED_SERVICES;
+      }
+      return JSON.parse(raw) as Service[];
+    } catch {
+      return SEED_SERVICES;
+    }
+  }
+
+  public setServices(services: Service[]): void {
+    this.setItem(STORAGE_KEYS.SERVICES, services);
+  }
+
+  public async saveService(service: Service): Promise<boolean> {
+    const services = this.getServices();
+    const idx = services.findIndex((s) => s.id === service.id);
+    if (idx >= 0) {
+      services[idx] = service;
+    } else {
+      services.unshift(service);
+    }
+    this.setItem(STORAGE_KEYS.SERVICES, services);
+    return true;
+  }
+
+  public async deleteService(serviceId: string): Promise<boolean> {
+    const services = this.getServices().filter((s) => s.id !== serviceId);
+    this.setItem(STORAGE_KEYS.SERVICES, services);
+    return true;
+  }
+
+  // ==================== INVOICES ====================
+  public getInvoices(): Invoice[] {
+    return this.getItem<Invoice[]>(STORAGE_KEYS.INVOICES, []);
+  }
+
+  public setInvoices(invoices: Invoice[]): void {
+    this.setItem(STORAGE_KEYS.INVOICES, invoices);
+  }
+
+  public async saveInvoice(invoice: Invoice): Promise<boolean> {
+    const invoices = this.getInvoices();
+    const idx = invoices.findIndex((inv) => inv.id === invoice.id);
+    if (idx >= 0) {
+      invoices[idx] = invoice;
+    } else {
+      invoices.unshift(invoice);
+    }
+    this.setItem(STORAGE_KEYS.INVOICES, invoices);
+    return true;
+  }
+
+  public async deleteInvoice(invoiceId: string): Promise<boolean> {
+    const invoices = this.getInvoices().filter((inv) => inv.id !== invoiceId);
+    this.setItem(STORAGE_KEYS.INVOICES, invoices);
+    return true;
+  }
+
+  // ==================== INVOICE PAYMENTS ====================
+  public getInvoicePayments(): InvoicePayment[] {
+    return this.getItem<InvoicePayment[]>(STORAGE_KEYS.INVOICE_PAYMENTS, []);
+  }
+
+  public async saveInvoicePayment(payment: InvoicePayment): Promise<boolean> {
+    const payments = this.getInvoicePayments();
+    const idx = payments.findIndex((p) => p.id === payment.id);
+    if (idx >= 0) {
+      payments[idx] = payment;
+    } else {
+      payments.unshift(payment);
+    }
+    this.setItem(STORAGE_KEYS.INVOICE_PAYMENTS, payments);
+    return true;
+  }
+
+  public async deleteInvoicePayment(paymentId: string): Promise<boolean> {
+    const payments = this.getInvoicePayments().filter((p) => p.id !== paymentId);
+    this.setItem(STORAGE_KEYS.INVOICE_PAYMENTS, payments);
+    return true;
+  }
+
+  // ==================== INVOICE FOLLOW-UPS ====================
+  public getInvoiceFollowUps(): InvoiceFollowUp[] {
+    return this.getItem<InvoiceFollowUp[]>(STORAGE_KEYS.INVOICE_FOLLOWUPS, []);
+  }
+
+  public async saveInvoiceFollowUp(followUp: InvoiceFollowUp): Promise<boolean> {
+    const followUps = this.getInvoiceFollowUps();
+    const idx = followUps.findIndex((f) => f.id === followUp.id);
+    if (idx >= 0) {
+      followUps[idx] = followUp;
+    } else {
+      followUps.unshift(followUp);
+    }
+    this.setItem(STORAGE_KEYS.INVOICE_FOLLOWUPS, followUps);
+    return true;
+  }
+
+  public async deleteInvoiceFollowUp(followUpId: string): Promise<boolean> {
+    const followUps = this.getInvoiceFollowUps().filter((f) => f.id !== followUpId);
+    this.setItem(STORAGE_KEYS.INVOICE_FOLLOWUPS, followUps);
+    return true;
+  }
+
+  // ==================== INVOICE SETTINGS ====================
+  public getInvoiceSettings(): InvoiceSettings {
+    const stored = this.getItem<Partial<InvoiceSettings>>(STORAGE_KEYS.INVOICE_SETTINGS, {});
+    return { ...DEFAULT_INVOICE_SETTINGS, ...stored };
+  }
+
+  public async saveInvoiceSettings(settings: InvoiceSettings): Promise<boolean> {
+    this.setItem(STORAGE_KEYS.INVOICE_SETTINGS, settings);
+    return true;
   }
 
   // ==================== TASKS ====================

@@ -10,7 +10,7 @@ interface ProjectModalProps {
 }
 
 export const ProjectModal: React.FC<ProjectModalProps> = ({ project, isOpen, onClose }) => {
-  const { createProject, updateProject } = useApp();
+  const { createProject, updateProject, teams } = useApp();
 
   const [projectName, setProjectName] = useState('');
   const [clientName, setClientName] = useState('');
@@ -117,18 +117,28 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({ project, isOpen, onC
           </div>
 
           <div>
-            <label htmlFor="input-project-client" className="block font-bold text-slate-700 mb-1">
+            <label htmlFor="select-project-client" className="block font-bold text-slate-700 mb-1">
               Client / Group Name <span className="text-rose-500">*</span>
             </label>
-            <input
-              id="input-project-client"
-              type="text"
+            <select
+              id="select-project-client"
               required
-              placeholder="e.g. Corporate Accounts / Group"
               value={clientName}
               onChange={(e) => setClientName(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-xs"
-            />
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-xs bg-white"
+            >
+              <option value="" disabled>
+                {teams.length > 0 ? 'Select a team / group...' : 'No teams available'}
+              </option>
+              {clientName && !teams.some((t) => t.name === clientName) && (
+                <option value={clientName}>{clientName}</option>
+              )}
+              {teams.map((team) => (
+                <option key={team.id} value={team.name}>
+                  {team.name}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div>

@@ -16,6 +16,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Users2,
+  Layers,
+  FileText,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -43,7 +45,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
       ? [
           { label: 'Dashboard', route: '/admin/dashboard', icon: LayoutDashboard },
           { label: 'Tasks', route: '/admin/tasks', icon: CheckSquare },
+          { label: 'Services', route: '/admin/services', icon: Layers },
           { label: 'Parties', route: '/admin/projects', icon: FolderKanban },
+          { label: 'Invoice Management', route: '/admin/invoices', icon: FileText },
           { label: 'Employees', route: '/admin/team', icon: Users },
           { label: 'Teams', route: '/admin/teams', icon: Users2 },
           { label: 'Reports', fullLabel: 'Monthly Reports', route: '/admin/reports', icon: FileBarChart2 },

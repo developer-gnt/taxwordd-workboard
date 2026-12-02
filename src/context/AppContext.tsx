@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
-import { User, Task, Project, Team, TaskActivity, Notification, TaskStatus, TaskPriority, ProjectStatus, UserRole, QuickFilterType } from '../types';
+import { User, Task, Project, Team, Service, Invoice, InvoicePayment, InvoiceFollowUp, InvoiceSettings, TaskActivity, Notification, TaskStatus, TaskPriority, ProjectStatus, UserRole, QuickFilterType } from '../types';
 import { formatLocalDateDisplay, getLocalDateString } from '../utils/dateUtils';
 import { storageService } from '../services/storageService';
 import { authService, LoginResult } from '../services/authService';
@@ -8,6 +8,13 @@ import { taskService } from '../services/taskService';
 import { userService } from '../services/userService';
 import { projectService } from '../services/projectService';
 import { teamService, CreateTeamPayload } from '../services/teamService';
+import { serviceService, CreateServicePayload } from '../services/serviceService';
+import {
+  invoiceService,
+  CreateInvoicePayload,
+  RecordPaymentPayload,
+  CreateFollowUpPayload,
+} from '../services/invoiceService';
 import { notificationService } from '../services/notificationService';
 import {
   mapUserRowToUser,
@@ -39,6 +46,11 @@ interface AppContextType {
   users: User[];
   projects: Project[];
   teams: Team[];
+  services: Service[];
+  invoices: Invoice[];
+  invoicePayments: InvoicePayment[];
+  invoiceFollowUps: InvoiceFollowUp[];
+  invoiceSettings: InvoiceSettings;
   tasks: Task[];
   activities: TaskActivity[];
   notifications: Notification[];
@@ -160,6 +172,21 @@ interface AppContextType {
   updateTeam: (id: string, updates: Partial<Team>) => Promise<{ success: boolean; message: string }>;
   deleteTeam: (id: string) => Promise<{ success: boolean; message: string }>;
 
+  // Service Actions
+  createService: (data: CreateServicePayload) => Promise<{ success: boolean; message: string; service?: Service }>;
+  updateService: (id: string, updates: Partial<Service>) => Promise<{ success: boolean; message: string }>;
+  deleteService: (id: string) => Promise<{ success: boolean; message: string }>;
+
+  // Invoice Actions
+  createInvoice: (data: CreateInvoicePayload) => Promise<{ success: boolean; message: string; data?: Invoice }>;
+  updateInvoice: (id: string, data: CreateInvoicePayload) => Promise<{ success: boolean; message: string; data?: Invoice }>;
+  cancelInvoice: (id: string) => Promise<{ success: boolean; message: string }>;
+  recordInvoicePayment: (data: RecordPaymentPayload) => Promise<{ success: boolean; message: string; data?: InvoicePayment }>;
+  createInvoiceFollowUp: (data: CreateFollowUpPayload) => Promise<{ success: boolean; message: string; data?: InvoiceFollowUp }>;
+  updateInvoiceFollowUp: (id: string, updates: Partial<InvoiceFollowUp>) => Promise<{ success: boolean; message: string }>;
+  deleteInvoiceFollowUp: (id: string) => Promise<{ success: boolean; message: string }>;
+  saveInvoiceSettings: (settings: InvoiceSettings) => Promise<{ success: boolean; message: string }>;
+
   // Notification Actions
   markNotificationRead: (id: string) => Promise<void>;
   markAllNotificationsRead: () => Promise<void>;
@@ -229,6 +256,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [users, setUsers] = useState<User[]>(() => storageService.getUsers());
   const [projects, setProjects] = useState<Project[]>(() => storageService.getProjects());
   const [teams, setTeams] = useState<Team[]>(() => storageService.getTeams());
+  const [services, setServices] = useState<Service[]>(() => storageService.getServices());
+  const [invoices, setInvoices] = useState<Invoice[]>(() => storageService.getInvoices());
+  const [invoicePayments, setInvoicePayments] = useState<InvoicePayment[]>(() => storageService.getInvoicePayments());
+  const [invoiceFollowUps, setInvoiceFollowUps] = useState<InvoiceFollowUp[]>(() => storageService.getInvoiceFollowUps());
+  const [invoiceSettings, setInvoiceSettings] = useState<InvoiceSettings>(() => storageService.getInvoiceSettings());
   const [tasks, setTasks] = useState<Task[]>(() => storageService.getTasks());
   const [activities, setActivities] = useState<TaskActivity[]>(() => storageService.getActivities());
   const [notifications, setNotifications] = useState<Notification[]>(() => storageService.getNotifications());
@@ -305,6 +337,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const allUsers = storageService.getUsers();
     const allProjects = storageService.getProjects();
     const allTeams = storageService.getTeams();
+    const allServices = storageService.getServices();
+    const allInvoices = storageService.getInvoices();
+    const allInvoicePayments = storageService.getInvoicePayments();
+    const allInvoiceFollowUps = storageService.getInvoiceFollowUps();
+    const currInvoiceSettings = storageService.getInvoiceSettings();
     const allTasks = storageService.getTasks();
     const allActivities = storageService.getActivities();
     const allNotifs = storageService.getNotifications();
@@ -313,6 +350,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setUsers(allUsers);
     setProjects(allProjects);
     setTeams(allTeams);
+    setServices(allServices);
+    setInvoices(allInvoices);
+    setInvoicePayments(allInvoicePayments);
+    setInvoiceFollowUps(allInvoiceFollowUps);
+    setInvoiceSettings(currInvoiceSettings);
     setTasks(allTasks);
     setActivities(allActivities);
     setNotifications(allNotifs);
@@ -1033,6 +1075,148 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return res;
   };
 
+  // Service Actions
+  const createService = async (data: CreateServicePayload) => {
+    if (!currentUser) return { success: false, message: 'User not authenticated' };
+    const res = await serviceService.createService(data, currentUser);
+    if (res.success) {
+      showToast('Service Created Successfully', `"${res.service?.name}" has been added`, 'success');
+      setServices(storageService.getServices());
+    } else {
+      showToast('Service Creation Failed', res.message, 'error');
+    }
+    return res;
+  };
+
+  const updateService = async (id: string, updates: Partial<Service>) => {
+    if (!currentUser) return { success: false, message: 'User not authenticated' };
+    const res = await serviceService.updateService(id, updates, currentUser);
+    if (res.success) {
+      showToast('Service Updated Successfully', res.message, 'success');
+      setServices(storageService.getServices());
+    } else {
+      showToast('Update Failed', res.message, 'error');
+    }
+    return res;
+  };
+
+  const deleteService = async (id: string) => {
+    if (!currentUser) return { success: false, message: 'User not authenticated' };
+    const target = services.find((s) => s.id === id);
+    const res = await serviceService.deleteService(id, currentUser);
+    if (res.success) {
+      showToast('Service Deleted', target ? `"${target.name}" was removed` : res.message, 'info');
+      setServices(storageService.getServices());
+    } else {
+      showToast('Action Prohibited', res.message, 'warning');
+    }
+    return res;
+  };
+
+  // Invoice Actions
+  const refreshInvoiceState = () => {
+    setInvoices(storageService.getInvoices());
+    setInvoicePayments(storageService.getInvoicePayments());
+    setInvoiceFollowUps(storageService.getInvoiceFollowUps());
+    setInvoiceSettings(storageService.getInvoiceSettings());
+  };
+
+  const createInvoice = async (data: CreateInvoicePayload) => {
+    if (!currentUser) return { success: false, message: 'User not authenticated' };
+    const res = await invoiceService.createInvoice(data, currentUser);
+    if (res.success) {
+      showToast('Invoice Created', res.message, 'success');
+      refreshInvoiceState();
+    } else {
+      showToast('Invoice Creation Failed', res.message, 'error');
+    }
+    return res;
+  };
+
+  const updateInvoice = async (id: string, data: CreateInvoicePayload) => {
+    if (!currentUser) return { success: false, message: 'User not authenticated' };
+    const res = await invoiceService.updateInvoice(id, data, currentUser);
+    if (res.success) {
+      showToast('Invoice Updated', res.message, 'success');
+      refreshInvoiceState();
+    } else {
+      showToast('Update Failed', res.message, 'error');
+    }
+    return res;
+  };
+
+  const cancelInvoice = async (id: string) => {
+    if (!currentUser) return { success: false, message: 'User not authenticated' };
+    const res = await invoiceService.cancelInvoice(id, currentUser);
+    if (res.success) {
+      showToast('Invoice Cancelled', res.message, 'info');
+      refreshInvoiceState();
+    } else {
+      showToast('Cannot Cancel Invoice', res.message, 'warning');
+    }
+    return res;
+  };
+
+  const recordInvoicePayment = async (data: RecordPaymentPayload) => {
+    if (!currentUser) return { success: false, message: 'User not authenticated' };
+    const res = await invoiceService.recordPayment(data, currentUser);
+    if (res.success) {
+      showToast('Payment Recorded', res.message, 'success');
+      refreshInvoiceState();
+    } else {
+      showToast('Payment Failed', res.message, 'error');
+    }
+    return res;
+  };
+
+  const createInvoiceFollowUp = async (data: CreateFollowUpPayload) => {
+    if (!currentUser) return { success: false, message: 'User not authenticated' };
+    const res = await invoiceService.createFollowUp(data, currentUser);
+    if (res.success) {
+      showToast('Follow-up Scheduled', res.message, 'success');
+      refreshInvoiceState();
+    } else {
+      showToast('Failed to Schedule', res.message, 'error');
+    }
+    return res;
+  };
+
+  const updateInvoiceFollowUp = async (id: string, updates: Partial<InvoiceFollowUp>) => {
+    if (!currentUser) return { success: false, message: 'User not authenticated' };
+    const res = await invoiceService.updateFollowUp(id, updates, currentUser);
+    if (res.success) {
+      showToast('Follow-up Updated', res.message, 'success');
+      refreshInvoiceState();
+    } else {
+      showToast('Update Failed', res.message, 'error');
+    }
+    return res;
+  };
+
+  const deleteInvoiceFollowUp = async (id: string) => {
+    if (!currentUser) return { success: false, message: 'User not authenticated' };
+    const res = await invoiceService.deleteFollowUp(id, currentUser);
+    if (res.success) {
+      showToast('Follow-up Deleted', res.message, 'info');
+      refreshInvoiceState();
+    } else {
+      showToast('Delete Failed', res.message, 'error');
+    }
+    return res;
+  };
+
+  const saveInvoiceSettings = async (settings: InvoiceSettings) => {
+    if (!currentUser) return { success: false, message: 'User not authenticated' };
+    const res = await invoiceService.saveSettings(settings, currentUser);
+    if (res.success) {
+      showToast('Settings Saved', res.message, 'success');
+      refreshInvoiceState();
+    } else {
+      showToast('Save Failed', res.message, 'error');
+    }
+    return res;
+  };
+
   // Notification Actions
   const markNotificationRead = async (id: string) => {
     await notificationService.markAsRead(id);
@@ -1086,6 +1270,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         users,
         projects,
         teams,
+        services,
+        invoices,
+        invoicePayments,
+        invoiceFollowUps,
+        invoiceSettings,
         tasks,
         activities,
         notifications,
@@ -1121,6 +1310,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         createTeam,
         updateTeam,
         deleteTeam,
+        createService,
+        updateService,
+        deleteService,
+        createInvoice,
+        updateInvoice,
+        cancelInvoice,
+        recordInvoicePayment,
+        createInvoiceFollowUp,
+        updateInvoiceFollowUp,
+        deleteInvoiceFollowUp,
+        saveInvoiceSettings,
         markNotificationRead,
         markAllNotificationsRead,
         deleteNotification,

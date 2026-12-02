@@ -8,6 +8,8 @@ import { ManagerDashboard } from './pages/manager/ManagerDashboard';
 import { EmployeeTasksView } from './pages/employee/EmployeeTasksView';
 import { TaskTable } from './components/tasks/TaskTable';
 import { ProjectList } from './components/projects/ProjectList';
+import { ServicesView } from './components/services/ServicesView';
+import { InvoiceManagementView } from './components/invoices/InvoiceManagementView';
 import { TeamTable } from './components/team/TeamTable';
 import { TeamsView } from './components/team/TeamsView';
 import { MonthlyReportView } from './components/reports/MonthlyReportView';
@@ -90,6 +92,14 @@ const MainAppLayout: React.FC = () => {
     case '/admin/tasks':
       pageTitle = 'Organization Deliverables Register';
       pageSubtitle = 'Master table of all company tasks, deadlines, owners, and next actions';
+      break;
+    case '/admin/services':
+      pageTitle = 'Services';
+      pageSubtitle = 'Manage and organize the services offered by the organization.';
+      break;
+    case '/admin/invoices':
+      pageTitle = 'Invoice Management';
+      pageSubtitle = 'Create invoices, track payments, manage follow-ups, and monitor receivables';
       break;
     case '/admin/projects':
       pageTitle = 'Parties & Client Accounts';
@@ -194,6 +204,8 @@ const MainAppLayout: React.FC = () => {
               isEmployeeView={false}
             />
           )}
+          {activeRoute === '/admin/services' && <ServicesView />}
+          {activeRoute === '/admin/invoices' && <InvoiceManagementView />}
           {activeRoute === '/admin/projects' && (
             <ProjectList
               onOpenCreateProject={() => {

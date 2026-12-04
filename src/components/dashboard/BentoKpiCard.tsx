@@ -75,7 +75,7 @@ export const BentoKpiCard: React.FC<BentoKpiCardProps> = ({
     <div
       id={id}
       onClick={onClick}
-      className={`group relative overflow-hidden p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/80 shadow-xs transition-all duration-200 flex flex-col justify-between ${
+      className={`group relative overflow-hidden p-3.5 sm:p-5 rounded-2xl bg-white border border-slate-200/80 shadow-xs transition-all duration-200 flex flex-col justify-between ${
         onClick
           ? `cursor-pointer hover:shadow-lg hover:-translate-y-0.5 ${scheme.borderHover}`
           : ''
@@ -104,9 +104,9 @@ export const BentoKpiCard: React.FC<BentoKpiCardProps> = ({
         )}
       </div>
 
-      <div className="mt-3.5">
-        <div className="flex items-baseline gap-2">
-          <span className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight leading-none">
+      <div className="mt-2.5 sm:mt-3.5">
+        <div className="flex items-baseline gap-1.5 sm:gap-2">
+          <span className="text-lg sm:text-2xl lg:text-3xl font-extrabold text-slate-900 tracking-tight leading-none truncate">
             {value}
           </span>
           {isUrgent && (

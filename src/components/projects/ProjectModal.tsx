@@ -15,6 +15,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({ project, isOpen, onC
   const [projectName, setProjectName] = useState('');
   const [clientName, setClientName] = useState('');
   const [status, setStatus] = useState<ProjectStatus>('ACTIVE');
+  const [whatsappNumber, setWhatsappNumber] = useState('');
   const [description, setDescription] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -26,12 +27,14 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({ project, isOpen, onC
       setProjectName(project.projectName);
       setClientName(project.clientName);
       setStatus(project.status);
+      setWhatsappNumber(project.whatsappNumber || '');
       setDescription(project.description || '');
       setError('');
     } else {
       setProjectName('');
       setClientName('');
       setStatus('ACTIVE');
+      setWhatsappNumber('');
       setDescription('');
       setError('');
     }
@@ -53,6 +56,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({ project, isOpen, onC
         projectName: projectName.trim(),
         clientName: clientName.trim(),
         status,
+        whatsappNumber: whatsappNumber.trim() || undefined,
         description: description.trim(),
       });
     } else {
@@ -60,6 +64,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({ project, isOpen, onC
         projectName: projectName.trim(),
         clientName: clientName.trim(),
         status,
+        whatsappNumber: whatsappNumber.trim() || undefined,
         description: description.trim(),
       });
     }
@@ -156,6 +161,20 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({ project, isOpen, onC
               <option value="ON_HOLD">On Hold</option>
               <option value="ARCHIVED">Archived</option>
             </select>
+          </div>
+
+          <div>
+            <label htmlFor="input-project-whatsapp" className="block font-medium text-slate-600 mb-1">
+              WhatsApp Number (Optional)
+            </label>
+            <input
+              id="input-project-whatsapp"
+              type="tel"
+              placeholder="e.g. +91 98765 43210"
+              value={whatsappNumber}
+              onChange={(e) => setWhatsappNumber(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-xs"
+            />
           </div>
 
           <div>

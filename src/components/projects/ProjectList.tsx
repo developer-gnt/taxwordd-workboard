@@ -19,6 +19,7 @@ import {
   Layers,
   ArrowRight,
   X,
+  MessageCircle,
 } from 'lucide-react';
 import { getLocalDateString } from '../../utils/dateUtils';
 
@@ -226,6 +227,13 @@ export const ProjectList: React.FC<ProjectListProps> = ({
                         <Briefcase className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                         <span className="truncate">Client: <strong className="text-slate-800 font-semibold">{proj.clientName}</strong></span>
                       </div>
+
+                      {proj.whatsappNumber && (
+                        <div className="mt-1 flex items-center gap-1.5 text-xs text-emerald-700 font-medium">
+                          <MessageCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          <span className="truncate">{proj.whatsappNumber}</span>
+                        </div>
+                      )}
                     </div>
 
                     <div className="shrink-0">

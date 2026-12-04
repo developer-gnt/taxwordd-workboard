@@ -131,7 +131,7 @@ export const Topbar: React.FC<TopbarProps> = ({
         </button>
 
         <div className="min-w-0">
-          <h1 className="text-sm sm:text-lg md:text-xl font-bold text-slate-900 tracking-tight truncate max-w-[155px] xs:max-w-[210px] sm:max-w-none">
+          <h1 className="text-sm sm:text-lg md:text-xl font-bold text-slate-900 tracking-tight truncate max-w-[130px] xs:max-w-[180px] sm:max-w-none">
             {title}
           </h1>
           {subtitle && (

@@ -6,6 +6,7 @@ import { AllInvoicesView } from './AllInvoicesView';
 import { CreateInvoiceView } from './CreateInvoiceView';
 import { InvoiceDetailsView } from './InvoiceDetailsView';
 import { PaymentManagementView } from './PaymentManagementView';
+import { ReceivablePaymentsView } from './ReceivablePaymentsView';
 import { PaymentFollowUpsView } from './PaymentFollowUpsView';
 import { InvoiceReportsView } from './InvoiceReportsView';
 import { InvoiceSettingsView } from './InvoiceSettingsView';
@@ -18,6 +19,7 @@ import {
   CalendarClock,
   BarChart3,
   Settings,
+  IndianRupee,
 } from 'lucide-react';
 
 export const InvoiceManagementView: React.FC = () => {
@@ -67,6 +69,7 @@ export const InvoiceManagementView: React.FC = () => {
   const navTabs: { id: InvoiceTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'all', label: 'All Invoices', icon: FileText },
+    { id: 'receivables', label: 'Receivables', icon: IndianRupee },
     { id: 'payments', label: 'Payments', icon: Wallet },
     { id: 'followups', label: 'Follow-ups', icon: CalendarClock },
     { id: 'reports', label: 'Reports', icon: BarChart3 },
@@ -74,10 +77,10 @@ export const InvoiceManagementView: React.FC = () => {
   ];
 
   return (
-    <div className="space-y-4">
-      {/* Sub-navigation Tabs Bar (matching TeamsView tab bar) */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 pb-2.5">
-        <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-100/90 border border-slate-200/60">
+    <div className="space-y-4 pb-20 sm:pb-6">
+      {/* Sub-navigation Tabs Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 border-b border-slate-200/80 pb-2.5">
+        <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100/90 border border-slate-200/60 overflow-x-auto no-scrollbar sm:flex-wrap">
           {navTabs.map((tab) => {
             const Icon = tab.icon;
             const isActive =
@@ -88,7 +91,7 @@ export const InvoiceManagementView: React.FC = () => {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-all cursor-pointer ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                   isActive
                     ? 'font-bold bg-white text-blue-700 shadow-xs'
                     : 'font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
@@ -105,7 +108,7 @@ export const InvoiceManagementView: React.FC = () => {
           <button
             type="button"
             onClick={handleOpenCreate}
-            className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white font-semibold text-xs shadow-xs transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            className="w-full sm:w-auto justify-center px-3.5 py-2 sm:py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white font-semibold text-xs shadow-xs transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer shrink-0"
           >
             <Plus className="w-4 h-4" />
             <span>Create Invoice</span>
@@ -118,6 +121,8 @@ export const InvoiceManagementView: React.FC = () => {
         <InvoiceDashboardView
           onNavigateTab={setActiveTab}
           onViewInvoice={handleViewInvoice}
+          onCreateInvoice={handleOpenCreate}
+          onRecordPayment={() => handleOpenRecordPayment(null)}
         />
       )}
 
@@ -161,6 +166,14 @@ export const InvoiceManagementView: React.FC = () => {
           onViewInvoice={handleViewInvoice}
           onEditInvoice={handleOpenEdit}
           onRecordPayment={handleOpenRecordPayment}
+        />
+      )}
+
+      {activeTab === 'receivables' && (
+        <ReceivablePaymentsView
+          onRecordPayment={handleOpenRecordPayment}
+          onScheduleFollowUp={handleOpenScheduleFollowUp}
+          onViewInvoice={handleViewInvoice}
         />
       )}
 

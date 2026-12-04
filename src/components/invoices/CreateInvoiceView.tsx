@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Invoice, InvoiceLineItem, InvoiceStatus, Project } from '../../types';
+import { Invoice, InvoiceLineItem, InvoiceStatus, PaymentMethod, Project } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { invoiceService, calculateLineItemTotals, calculateInvoiceSummary } from '../../services/invoiceService';
 import { PAYMENT_TERMS_OPTIONS, UNIT_OPTIONS, TAX_RATE_OPTIONS, INDIAN_STATES } from '../../data/seedInvoices';
@@ -43,7 +43,7 @@ export const CreateInvoiceView: React.FC<CreateInvoiceViewProps> = ({
   onCancel,
   onSaved,
 }) => {
-  const { projects, services, invoiceSettings, createInvoice, updateInvoice } = useApp();
+  const { projects, services, invoiceSettings, createInvoice, updateInvoice, recordInvoicePayment, createInvoiceFollowUp } = useApp();
 
   const isEditing = !!editingInvoice;
   const activeServices = services.filter((s) => s.status === 'ACTIVE');
@@ -92,6 +92,10 @@ export const CreateInvoiceView: React.FC<CreateInvoiceViewProps> = ({
   const [items, setItems] = useState<InvoiceLineItem[]>([createEmptyItem()]);
   const [notes, setNotes] = useState(invoiceSettings.defaultNotes || '');
   const [termsAndConditions, setTermsAndConditions] = useState(invoiceSettings.defaultTerms || '');
+  const [initialPaidAmount, setInitialPaidAmount] = useState('');
+  const [initialPaymentDate, setInitialPaymentDate] = useState(getLocalDateString());
+  const [initialPaymentMethod, setInitialPaymentMethod] = useState<PaymentMethod>('UPI');
+  const [scheduleBalanceFollowUp, setScheduleBalanceFollowUp] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -146,6 +150,10 @@ export const CreateInvoiceView: React.FC<CreateInvoiceViewProps> = ({
       setItems([createEmptyItem()]);
       setNotes(invoiceSettings.defaultNotes || '');
       setTermsAndConditions(invoiceSettings.defaultTerms || '');
+      setInitialPaidAmount('');
+      setInitialPaymentDate(today);
+      setInitialPaymentMethod('UPI');
+      setScheduleBalanceFollowUp(false);
     }
     setError('');
   }, [editingInvoice]);
@@ -225,6 +233,10 @@ export const CreateInvoiceView: React.FC<CreateInvoiceViewProps> = ({
   };
 
   const summary = calculateInvoiceSummary(items);
+  const parsedPaidAmount = Math.max(0, Number(initialPaidAmount) || 0);
+  const isPaidExceedingTotal = parsedPaidAmount > summary.totalAmount;
+  const effectivePaidAmount = Math.min(parsedPaidAmount, summary.totalAmount);
+  const receivableAmount = Math.max(0, summary.totalAmount - effectivePaidAmount);
 
   const handleSave = async (targetStatus: InvoiceStatus) => {
     setError('');
@@ -239,6 +251,10 @@ export const CreateInvoiceView: React.FC<CreateInvoiceViewProps> = ({
     const validItems = items.filter((it) => it.serviceName.trim() || it.description.trim());
     if (validItems.length === 0) {
       setError('Please select a service or enter a description for at least one line item.');
+      return;
+    }
+    if (!isEditing && targetStatus !== 'DRAFT' && parsedPaidAmount > summary.totalAmount) {
+      setError('Paid amount cannot exceed the Grand Total.');
       return;
     }
 
@@ -268,6 +284,31 @@ export const CreateInvoiceView: React.FC<CreateInvoiceViewProps> = ({
       isEditing && editingInvoice
         ? await updateInvoice(editingInvoice.id, payload)
         : await createInvoice(payload);
+
+    if (
+      !isEditing &&
+      res.success &&
+      res.data &&
+      targetStatus !== 'DRAFT' &&
+      parsedPaidAmount > 0
+    ) {
+      await recordInvoicePayment({
+        invoiceId: res.data.id,
+        amount: parsedPaidAmount,
+        paymentDate: initialPaymentDate || invoiceDate,
+        paymentMethod: initialPaymentMethod,
+        notes: 'Initial payment recorded at invoice creation',
+      });
+
+      if (scheduleBalanceFollowUp && receivableAmount > 0 && dueDate) {
+        await createInvoiceFollowUp({
+          invoiceId: res.data.id,
+          followUpDate: dueDate,
+          channel: 'WHATSAPP',
+          notes: `Follow up for remaining receivable balance of ${formatINR(receivableAmount)}`,
+        });
+      }
+    }
 
     setSaving(false);
     if (res.success && res.data) {
@@ -765,15 +806,136 @@ export const CreateInvoiceView: React.FC<CreateInvoiceViewProps> = ({
               <span className="font-bold text-slate-900">Grand Total</span>
               <span className="font-extrabold text-blue-700">{formatINR(summary.totalAmount)}</span>
             </div>
+
+            {!isEditing && (
+              <div className="pt-3 mt-2 border-t border-slate-200/80 space-y-2.5">
+                <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                  Initial Payment Received (Optional)
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Paid Amount (₹)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      max={summary.totalAmount || undefined}
+                      placeholder="0.00"
+                      value={initialPaidAmount}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        if (raw === '') {
+                          setInitialPaidAmount('');
+                          return;
+                        }
+                        const num = Number(raw);
+                        if (Number.isNaN(num) || num < 0) {
+                          setInitialPaidAmount('0');
+                          return;
+                        }
+                        if (num > summary.totalAmount) {
+                          setInitialPaidAmount(String(summary.totalAmount));
+                          return;
+                        }
+                        setInitialPaidAmount(raw);
+                      }}
+                      className={`w-full px-2.5 py-1.5 rounded-xl border bg-white focus:outline-hidden focus:ring-2 text-xs font-semibold text-slate-900 ${
+                        isPaidExceedingTotal
+                          ? 'border-rose-400 focus:ring-rose-500/20'
+                          : 'border-slate-200 focus:ring-blue-500/20'
+                      }`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Paid Date
+                    </label>
+                    <input
+                      type="date"
+                      value={initialPaymentDate}
+                      onChange={(e) => setInitialPaymentDate(e.target.value)}
+                      className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 text-xs text-slate-800"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Payment Mode
+                    </label>
+                    <select
+                      value={initialPaymentMethod}
+                      onChange={(e) => setInitialPaymentMethod(e.target.value as PaymentMethod)}
+                      className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 text-xs text-slate-800 cursor-pointer"
+                    >
+                      <option value="UPI">UPI</option>
+                      <option value="BANK_TRANSFER">Bank Transfer</option>
+                      <option value="CASH">Cash</option>
+                      <option value="CHEQUE">Cheque</option>
+                      <option value="CARD">Card</option>
+                      <option value="OTHER">Other</option>
+                    </select>
+                  </div>
+                </div>
+
+                {isPaidExceedingTotal && (
+                  <p className="text-[11px] font-semibold text-rose-600">
+                    Paid amount cannot exceed Grand Total ({formatINR(summary.totalAmount)}).
+                  </p>
+                )}
+
+                {effectivePaidAmount > 0 && (
+                  <div className="pt-2 space-y-2 border-t border-dashed border-slate-200">
+                    {receivableAmount > 0 && (
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-amber-50/70 border border-amber-200/70 rounded-xl p-2.5">
+                        <div className="flex-1">
+                          <label className="block text-[11px] font-bold text-amber-900 mb-1">
+                            Balance Payment Due Date
+                          </label>
+                          <input
+                            type="date"
+                            value={dueDate}
+                            onChange={(e) => setDueDate(e.target.value)}
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-amber-200 bg-white focus:outline-hidden focus:ring-2 focus:ring-amber-500/20 text-xs text-slate-800"
+                          />
+                        </div>
+                        <label className="flex items-center gap-1.5 text-[11px] font-medium text-amber-900 cursor-pointer sm:mt-4 shrink-0">
+                          <input
+                            type="checkbox"
+                            checked={scheduleBalanceFollowUp}
+                            onChange={(e) => setScheduleBalanceFollowUp(e.target.checked)}
+                            className="rounded border-amber-300 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                          />
+                          <span>Schedule follow-up</span>
+                        </label>
+                      </div>
+                    )}
+
+                    <div className="flex justify-between text-emerald-700 font-semibold">
+                      <span>Amount Paid ({initialPaymentDate})</span>
+                      <span>-{formatINR(effectivePaidAmount)}</span>
+                    </div>
+                    <div className="flex justify-between items-center text-sm">
+                      <span className="font-bold text-slate-800">
+                        Receivable Balance{receivableAmount > 0 && dueDate ? ` (Due ${dueDate})` : ''}
+                      </span>
+                      <span className="font-extrabold text-amber-700">
+                        {formatINR(receivableAmount)}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
         {/* Footer Buttons */}
-        <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-end gap-2.5 text-xs">
+        <div className="pt-4 border-t border-slate-100 flex flex-col-reverse sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-end gap-2.5 text-xs">
           <button
             type="button"
             onClick={onCancel}
-            className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 font-semibold hover:bg-slate-50 cursor-pointer"
+            className="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-xl border border-slate-200 text-slate-700 font-semibold hover:bg-slate-50 cursor-pointer text-center"
           >
             Cancel
           </button>
@@ -781,7 +943,7 @@ export const CreateInvoiceView: React.FC<CreateInvoiceViewProps> = ({
             type="button"
             disabled={saving}
             onClick={() => handleSave('DRAFT')}
-            className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold cursor-pointer"
+            className="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold cursor-pointer text-center"
           >
             Save as Draft
           </button>
@@ -789,7 +951,7 @@ export const CreateInvoiceView: React.FC<CreateInvoiceViewProps> = ({
             type="button"
             disabled={saving}
             onClick={() => handleSave('SENT')}
-            className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-xs cursor-pointer"
+            className="w-full sm:w-auto px-5 py-2.5 sm:py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-xs cursor-pointer text-center"
           >
             {saving ? 'Saving...' : isEditing ? 'Update Invoice' : 'Save & Issue Invoice'}
           </button>

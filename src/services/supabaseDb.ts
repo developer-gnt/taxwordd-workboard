@@ -25,6 +25,7 @@ export function mapProjectRowToProject(row: any): Project {
     clientName: row.client_name,
     status: row.status,
     description: row.description || '',
+    whatsappNumber: row.whatsapp_number || undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -251,7 +252,7 @@ export class SupabaseDbService {
   public async upsertProject(project: Project): Promise<boolean> {
     if (!isSupabaseConfigured) return true;
     try {
-      const payload = {
+      const basePayload = {
         id: project.id,
         project_name: project.projectName,
         client_name: project.clientName,
@@ -260,7 +261,15 @@ export class SupabaseDbService {
         created_at: project.createdAt,
         updated_at: project.updatedAt,
       };
-      const { error } = await supabase.from('projects').upsert(payload, { onConflict: 'id' });
+      const payload = {
+        ...basePayload,
+        whatsapp_number: project.whatsappNumber || null,
+      };
+      let { error } = await supabase.from('projects').upsert(payload, { onConflict: 'id' });
+      if (error && (error.code === 'PGRST204' || error.message?.includes('whatsapp_number'))) {
+        const retry = await supabase.from('projects').upsert(basePayload, { onConflict: 'id' });
+        error = retry.error;
+      }
       if (error) {
         console.error('Supabase upsertProject error:', error);
         return false;
@@ -275,7 +284,7 @@ export class SupabaseDbService {
   public async upsertProjects(projects: Project[]): Promise<boolean> {
     if (!isSupabaseConfigured || projects.length === 0) return true;
     try {
-      const payloads = projects.map((p) => ({
+      const basePayloads = projects.map((p) => ({
         id: p.id,
         project_name: p.projectName,
         client_name: p.clientName,
@@ -284,7 +293,15 @@ export class SupabaseDbService {
         created_at: p.createdAt,
         updated_at: p.updatedAt,
       }));
-      const { error } = await supabase.from('projects').upsert(payloads, { onConflict: 'id' });
+      const payloads = projects.map((p, idx) => ({
+        ...basePayloads[idx],
+        whatsapp_number: p.whatsappNumber || null,
+      }));
+      let { error } = await supabase.from('projects').upsert(payloads, { onConflict: 'id' });
+      if (error && (error.code === 'PGRST204' || error.message?.includes('whatsapp_number'))) {
+        const retry = await supabase.from('projects').upsert(basePayloads, { onConflict: 'id' });
+        error = retry.error;
+      }
       if (error) {
         console.error('Supabase upsertProjects error:', error);
         return false;

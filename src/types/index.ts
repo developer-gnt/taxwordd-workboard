@@ -44,6 +44,7 @@ export interface Project {
   gstin?: string;
   state?: string;
   contactNumber?: string;
+  whatsappNumber?: string;
   email?: string;
   createdAt: string;
   updatedAt: string;
@@ -261,6 +262,7 @@ export interface Invoice {
   gstin?: string;
   state?: string;
   contactNumber?: string;
+  whatsappNumber?: string;
   email?: string;
   invoiceDate: string;
   dueDate: string;

@@ -19,6 +19,7 @@ class ProjectService {
       clientName: string;
       status: ProjectStatus;
       description?: string;
+      whatsappNumber?: string;
     },
     actor: User
   ): Promise<{ success: boolean; message: string; project?: Project }> {
@@ -36,6 +37,7 @@ class ProjectService {
       clientName: data.clientName.trim(),
       status: data.status,
       description: data.description?.trim(),
+      whatsappNumber: data.whatsappNumber?.trim() || undefined,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
